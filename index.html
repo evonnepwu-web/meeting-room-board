@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>會議室預約看板</title>
+<style>
+  /* 視覺方向：辦公室門牌指標系統。每間會議室一個代表色，預約是貼在看板上的整條色塊 */
+  :root {
+    --wall: #e9edf1;
+    --board: #ffffff;
+    --ink: #15223a;
+    --muted: #56627a;
+    --line: #cfd6df;
+    --room-a: #2646b8;
+    --room-b: #0b6e58;
+    --room-c: #862a66;
+    --mark: #ffc53d;
+    --error: #a8231c;
+    --ok: #0b6e58;
+    --sign-font: "Bahnschrift", "DIN Alternate", "Microsoft JhengHei UI", "PingFang TC", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    background: var(--wall);
+    color: var(--ink);
+    font-family: "Microsoft JhengHei UI", "PingFang TC", "Noto Sans TC", sans-serif;
+    line-height: 1.6;
+  }
+
+  .page {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 32px 24px 48px;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px 32px;
+    padding-bottom: 20px;
+    border-bottom: 4px solid var(--ink);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .today-sign {
+    margin: 4px 0 0;
+    font-family: var(--sign-font);
+    font-size: clamp(2rem, 6vw, 3.5rem);
+    font-weight: 700;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+  }
+
+  label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+
+  input, select, button {
+    font: inherit;
+    color: inherit;
+  }
+
+  input, select {
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 10px;
+    background: var(--board);
+    border: 1px solid #8a94a6;
+    border-radius: 4px;
+  }
+
+  input:focus-visible, select:focus-visible, button:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  .date-picker { width: 200px; }
+
+  .alert {
+    margin: 20px 0 0;
+    padding: 12px 16px;
+    background: var(--board);
+    border: 2px solid var(--error);
+    color: var(--error);
+    font-weight: 700;
+  }
+
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 288px;
+    align-items: start;
+    gap: 32px;
+    margin-top: 24px;
+  }
+
+  /* 看板 */
+  table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 8px 0;
+    background: var(--board);
+    padding: 8px 0 12px;
+  }
+
+  caption {
+    caption-side: bottom;
+    padding-top: 10px;
+    text-align: left;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+
+  .col-time { width: 108px; }
+
+  thead th {
+    height: 72px;
+    padding: 8px 12px;
+    text-align: left;
+    vertical-align: middle;
+    color: #fff;
+    background: var(--room);
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+
+  thead th:first-child {
+    background: none;
+    color: var(--muted);
+  }
+
+  .room-letter {
+    display: inline-block;
+    margin-right: 8px;
+    font-family: var(--sign-font);
+    font-size: 2.25rem;
+    line-height: 1;
+    vertical-align: middle;
+  }
+
+  .room-0 { --room: var(--room-a); }
+  .room-1 { --room: var(--room-b); }
+  .room-2 { --room: var(--room-c); }
+
+  tbody th {
+    text-align: left;
+    vertical-align: top;
+    padding: 6px 0 0 4px;
+    border-top: 1px solid var(--line);
+    font-family: var(--sign-font);
+    font-size: 0.9375rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  tbody td {
+    height: 60px;
+    padding: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  /* 同一筆預約的連續格子不畫分隔線，看起來是一整條 */
+  tbody td.booked { border-top-color: var(--room); background: var(--room); }
+  tbody td.booked.first { border-top: 3px solid var(--board); }
+
+  .slot {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 100%;
+    height: 59px;
+    padding: 4px 12px;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    text-align: left;
+    line-height: 1.3;
+    cursor: pointer;
+  }
+
+  .slot strong { font-size: 0.9375rem; }
+
+  .slot span {
+    font-family: var(--sign-font);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .slot:hover { background: rgba(255, 255, 255, 0.16); }
+  .slot:focus-visible { outline: 3px solid var(--mark); outline-offset: -4px; }
+
+  tbody td.editing { background: var(--mark); border-top-color: var(--mark); }
+  td.editing .slot { color: var(--ink); }
+
+  /* 表單 */
+  .panel { border-top: 4px solid var(--ink); padding-top: 12px; }
+
+  .panel h2 { margin: 0 0 12px; font-size: 1.25rem; }
+
+  .field { margin-bottom: 14px; }
+
+  .time-range {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .button {
+    width: 100%;
+    min-height: 44px;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    background: var(--ink);
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .button:hover { background: #2a3b5e; }
+
+  .button.secondary {
+    margin-top: 8px;
+    background: transparent;
+    color: var(--ink);
+  }
+
+  .button.secondary:hover { background: var(--board); }
+
+  .message {
+    margin: 14px 0 0;
+    min-height: 1.6em;
+    font-weight: 700;
+  }
+
+  .message.error { color: var(--error); }
+  .message.success { color: var(--ok); }
+
+  @media (max-width: 860px) {
+    main { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  @media (max-width: 520px) {
+    .page { padding: 20px 12px 32px; }
+    table { border-spacing: 3px 0; }
+    .col-time { width: 52px; }
+    tbody th { font-size: 0.8125rem; white-space: normal; line-height: 1.3; }
+    thead th { padding: 6px; text-align: center; }
+    .room-name { display: block; font-size: 0.75rem; }
+    .room-letter { margin: 0; font-size: 1.75rem; }
+    .slot { padding: 2px 5px; }
+    .slot strong { font-size: 0.8125rem; }
+    .slot span { font-size: 0.6875rem; letter-spacing: -0.02em; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div>
+      <h1>會議室預約看板</h1>
+      <p class="today-sign" id="date-sign"></p>
+    </div>
+    <div class="date-picker">
+      <label for="board-date">查看日期</label>
+      <input type="date" id="board-date">
+    </div>
+  </header>
+
+  <p class="alert" id="storage-alert" role="alert" hidden></p>
+
+  <main>
+    <section aria-label="單日看板">
+      <table>
+        <caption>空白格代表可預約。點選「已預約」的格子可以修改該筆預約。</caption>
+        <colgroup id="columns"></colgroup>
+        <thead><tr id="board-head"></tr></thead>
+        <tbody id="board-body"></tbody>
+      </table>
+    </section>
+
+    <section class="panel" aria-labelledby="form-title">
+      <h2 id="form-title">新增預約</h2>
+      <form id="booking-form" novalidate>
+        <div class="field">
+          <label for="room">會議室</label>
+          <select id="room"></select>
+        </div>
+        <div class="field">
+          <label for="date">日期</label>
+          <input type="date" id="date">
+        </div>
+        <div class="field time-range">
+          <div>
+            <label for="start">起始時間</label>
+            <select id="start"></select>
+          </div>
+          <div>
+            <label for="end">結束時間</label>
+            <select id="end"></select>
+          </div>
+        </div>
+        <button type="submit" class="button" id="submit-button">新增預約</button>
+        <button type="button" class="button secondary" id="cancel-edit" hidden>放棄修改</button>
+      </form>
+      <p class="message" id="message" role="status"></p>
+    </section>
+  </main>
+</div>
+
+<script>
+  // ===== 設定 =====
+  const ROOMS = ['會議室 A', '會議室 B', '會議室 C'];
+  const OPEN_HOUR = 9;
+  const CLOSE_HOUR = 18;
+  const STORAGE_KEY = 'meeting-room-board.bookings';
+  const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+
+  const $ = (id) => document.getElementById(id);
+
+  // 目前正在修改的預約編號；null 代表新增模式
+  let editingId = null;
+
+  // ===== 日期與時間 =====
+  // 以本地時間組出 YYYY-MM-DD（不可用 toISOString，會換算成世界協調時間）
+  function todayString() {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${month}-${day}`;
+  }
+
+  const formatHour = (hour) => `${String(hour).padStart(2, '0')}:00`;
+  const formatRange = (start, end) => `${formatHour(start)}–${formatHour(end)}`;
+
+  // ===== 儲存 =====
+  function isValidRecord(b) {
+    return b !== null && typeof b === 'object'
+      && typeof b.id === 'string'
+      && ROOMS.includes(b.room)
+      && /^\d{4}-\d{2}-\d{2}$/.test(b.date)
+      && Number.isInteger(b.start) && Number.isInteger(b.end)
+      && b.start >= OPEN_HOUR && b.end <= CLOSE_HOUR && b.end > b.start;
+  }
+
+  // 讀取全部預約；讀不到或內容損毀時回傳 null，呼叫端不得覆蓋原資料
+  function loadBookings() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw === null) return [];
+      const list = JSON.parse(raw);
+      return Array.isArray(list) && list.every(isValidRecord) ? list : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // 寫入全部預約；回傳是否成功
+  function saveBookings(list) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // ===== 規則 =====
+  // 回傳錯誤訊息；沒有問題時回傳空字串
+  function validate(booking) {
+    if (!ROOMS.includes(booking.room)) return '請選擇會議室。';
+    if (!booking.date) return '請選擇日期。';
+    if (booking.end <= booking.start) return '結束時間必須晚於起始時間。';
+    return '';
+  }
+
+  // 同一會議室、同一天且時段重疊才算衝突；首尾相接不算
+  function findConflict(list, booking, ignoreId) {
+    return list.find((other) =>
+      other.id !== ignoreId
+      && other.room === booking.room
+      && other.date === booking.date
+      && booking.start < other.end
+      && other.start < booking.end);
+  }
+
+  // ===== 畫面 =====
+  function showMessage(text, type) {
+    $('message').textContent = text;
+    $('message').className = `message ${type || ''}`;
+  }
+
+  function showStorageAlert(broken) {
+    $('storage-alert').hidden = !broken;
+    $('storage-alert').textContent = broken
+      ? `無法讀取已儲存的預約，看板暫時不能新增或修改。原資料未被更動，請檢查瀏覽器是否封鎖儲存功能，或 localStorage 中的「${STORAGE_KEY}」是否損毀。`
+      : '';
+  }
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function renderHead() {
+    $('columns').append(element('col', 'col-time'), ...ROOMS.map(() => element('col')));
+    $('board-head').append(element('th', '', '時段'));
+    ROOMS.forEach((room, index) => {
+      const cell = element('th', `room-${index}`);
+      cell.scope = 'col';
+      const [name, letter] = room.split(' ');
+      cell.append(element('span', 'room-letter', letter), element('span', 'room-name', name));
+      $('board-head').append(cell);
+    });
+  }
+
+  function renderBoard() {
+    const date = $('board-date').value || todayString();
+    const [year, month, day] = date.split('-').map(Number);
+    const weekday = WEEKDAYS[new Date(year, month - 1, day).getDay()];
+    $('date-sign').textContent = `${month} 月 ${day} 日 星期${weekday}`;
+
+    const list = loadBookings();
+    showStorageAlert(list === null);
+
+    const rows = [];
+    for (let hour = OPEN_HOUR; hour < CLOSE_HOUR; hour++) {
+      const row = element('tr');
+      const label = element('th', '', formatRange(hour, hour + 1));
+      label.scope = 'row';
+      row.append(label);
+
+      ROOMS.forEach((room, index) => {
+        const cell = element('td', `room-${index}`);
+        const booking = (list || []).find((b) =>
+          b.room === room && b.date === date && b.start <= hour && hour < b.end);
+        if (booking) {
+          cell.classList.add('booked');
+          if (booking.start === hour) cell.classList.add('first');
+          const editing = booking.id === editingId;
+          if (editing) cell.classList.add('editing');
+
+          const button = element('button', 'slot');
+          button.type = 'button';
+          const range = formatRange(booking.start, booking.end);
+          button.append(
+            element('strong', '', editing ? '修改中' : '已預約'),
+            element('span', '', range));
+          button.setAttribute('aria-label',
+            `${room} ${formatRange(hour, hour + 1)}，已預約 ${range}，修改此預約`);
+          button.addEventListener('click', () => startEdit(booking.id));
+          cell.append(button);
+        }
+        row.append(cell);
+      });
+      rows.push(row);
+    }
+    $('board-body').replaceChildren(...rows);
+  }
+
+  // 切換表單的新增／修改外觀
+  function setMode(id) {
+    editingId = id;
+    const editing = id !== null;
+    $('form-title').textContent = editing ? '修改預約' : '新增預約';
+    $('submit-button').textContent = editing ? '儲存修改' : '新增預約';
+    $('cancel-edit').hidden = !editing;
+  }
+
+  function startEdit(id) {
+    const booking = (loadBookings() || []).find((b) => b.id === id);
+    if (!booking) {
+      showMessage('找不到這筆預約，看板已重新整理。', 'error');
+      renderBoard();
+      return;
+    }
+    setMode(id);
+    $('room').value = booking.room;
+    $('date').value = booking.date;
+    $('start').value = booking.start;
+    $('end').value = booking.end;
+    showMessage('');
+    renderBoard();
+    $('room').focus();
+  }
+
+  // 回到新增模式；會議室與日期保留，方便連續預約
+  function resetForm() {
+    setMode(null);
+    $('date').value = $('board-date').value || todayString();
+    $('start').value = OPEN_HOUR;
+    $('end').value = OPEN_HOUR + 1;
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    const booking = {
+      id: editingId || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      room: $('room').value,
+      date: $('date').value,
+      start: Number($('start').value),
+      end: Number($('end').value)
+    };
+
+    const problem = validate(booking);
+    if (problem) return showMessage(problem, 'error');
+
+    // 送出前重新讀取，避免覆蓋其他分頁剛存的預約
+    const list = loadBookings();
+    if (list === null) {
+      showStorageAlert(true);
+      return showMessage('無法讀取已儲存的預約，這次沒有儲存。', 'error');
+    }
+
+    const conflict = findConflict(list, booking, editingId);
+    if (conflict) {
+      return showMessage(
+        `${conflict.room} 在 ${formatRange(conflict.start, conflict.end)} 已有預約，請改選其他時段或會議室。`,
+        'error');
+    }
+
+    const wasEditing = editingId !== null;
+    const next = list.filter((b) => b.id !== booking.id).concat(booking);
+    if (!saveBookings(next)) {
+      return showMessage('瀏覽器無法寫入資料，這次沒有儲存。', 'error');
+    }
+
+    $('board-date').value = booking.date;
+    resetForm();
+    renderBoard();
+    showMessage(
+      `${wasEditing ? '已儲存修改' : '已新增預約'}：${booking.room}，${formatRange(booking.start, booking.end)}。`,
+      'success');
+  }
+
+  // ===== 啟動 =====
+  function init() {
+    ROOMS.forEach((room) => $('room').append(new Option(room, room)));
+    for (let hour = OPEN_HOUR; hour < CLOSE_HOUR; hour++) {
+      $('start').append(new Option(formatHour(hour), hour));
+      $('end').append(new Option(formatHour(hour + 1), hour + 1));
+    }
+
+    $('board-date').value = todayString();
+    renderHead();
+    resetForm();
+    renderBoard();
+
+    $('booking-form').addEventListener('submit', handleSubmit);
+
+    $('board-date').addEventListener('change', () => {
+      // 新增模式時，表單日期跟著看板走
+      if (editingId === null) $('date').value = $('board-date').value || todayString();
+      showMessage('');
+      renderBoard();
+    });
+
+    // 日期被清空時，離開欄位後補回今天
+    $('board-date').addEventListener('blur', () => {
+      if (!$('board-date').value) $('board-date').value = todayString();
+    });
+
+    $('cancel-edit').addEventListener('click', () => {
+      resetForm();
+      showMessage('');
+      renderBoard();
+    });
+
+    // 其他分頁改了資料時同步看板
+    window.addEventListener('storage', renderBoard);
+  }
+
+  init();
+</script>
+</body>
+</html>
