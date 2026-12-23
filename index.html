@@ -92,6 +92,9 @@
 
   .date-picker { width: 200px; }
 
+  .toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+  .toolbar .button { width: auto; padding: 0 18px; }
+
   .alert {
     margin: 20px 0 0;
     padding: 12px 16px;
@@ -302,9 +305,12 @@
       <h1>會議室預約看板</h1>
       <p class="today-sign" id="date-sign"></p>
     </div>
-    <div class="date-picker">
-      <label for="board-date">查看日期</label>
-      <input type="date" id="board-date">
+    <div class="toolbar">
+      <div class="date-picker">
+        <label for="board-date">查看日期</label>
+        <input type="date" id="board-date">
+      </div>
+      <button type="button" class="button" id="export-csv">匯出 CSV</button>
     </div>
   </header>
 
@@ -340,6 +346,10 @@
             <label for="end">結束時間</label>
             <select id="end"></select>
           </div>
+        </div>
+        <div class="field">
+          <label for="topic">會議主題（選填）</label>
+          <input type="text" id="topic" maxlength="50">
         </div>
         <button type="submit" class="button" id="submit-button">新增預約</button>
         <button type="button" class="button secondary" id="cancel-edit" hidden>放棄修改</button>
@@ -381,7 +391,9 @@
       && ROOMS.includes(b.room)
       && /^\d{4}-\d{2}-\d{2}$/.test(b.date)
       && Number.isInteger(b.start) && Number.isInteger(b.end)
-      && b.start >= OPEN_HOUR && b.end <= CLOSE_HOUR && b.end > b.start;
+      && b.start >= OPEN_HOUR && b.end <= CLOSE_HOUR && b.end > b.start
+      // 舊資料沒有主題欄位，仍視為有效
+      && (b.topic === undefined || typeof b.topic === 'string');
   }
 
   // 讀取全部預約；讀不到或內容損毀時回傳 null，呼叫端不得覆蓋原資料
@@ -534,6 +546,7 @@
     $('date').value = booking.date;
     $('start').value = booking.start;
     $('end').value = booking.end;
+    $('topic').value = booking.topic || '';
     showMessage('');
     renderBoard();
     $('room').focus();
@@ -582,6 +595,45 @@
     $('date').value = $('board-date').value || todayString();
     $('start').value = OPEN_HOUR;
     $('end').value = OPEN_HOUR + 1;
+    $('topic').value = '';
+  }
+
+  // ===== 匯出 =====
+  // 每一格都加引號；開頭像公式的內容前面補單引號，避免試算表執行
+  function csvCell(text) {
+    const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+
+  // 下載目前查看日期的預約清單，依會議室、起始時間排序
+  function exportCsv() {
+    const date = $('board-date').value || todayString();
+    const list = loadBookings();
+    if (list === null) {
+      showStorageAlert(true);
+      return showMessage('無法讀取已儲存的預約，這次沒有匯出。', 'error');
+    }
+
+    const day = list
+      .filter((b) => b.date === date)
+      .sort((a, b) => ROOMS.indexOf(a.room) - ROOMS.indexOf(b.room) || a.start - b.start);
+    if (day.length === 0) return showMessage(`${date} 沒有預約，未匯出檔案。`, 'error');
+
+    const rows = [['會議室', '時段', '會議主題']]
+      .concat(day.map((b) => [b.room, formatRange(b.start, b.end), b.topic || '']));
+    // 開頭的位元組順序記號讓 Excel 以 UTF-8 開啟，中文才不會亂碼
+    const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = element('a');
+    link.href = url;
+    link.download = `會議室預約_${date}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    // 稍後才釋放，避免瀏覽器還沒開始下載
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showMessage(`已匯出 ${date} 的 ${day.length} 筆預約。`, 'success');
   }
 
   function handleSubmit(event) {
@@ -591,7 +643,8 @@
       room: $('room').value,
       date: $('date').value,
       start: Number($('start').value),
-      end: Number($('end').value)
+      end: Number($('end').value),
+      topic: $('topic').value.trim()
     };
 
     const problem = validate(booking);
@@ -657,6 +710,8 @@
       showMessage('');
       renderBoard();
     });
+
+    $('export-csv').addEventListener('click', exportCsv);
 
     window.addEventListener('storage', handleStorageChange);
   }
