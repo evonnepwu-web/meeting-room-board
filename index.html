@@ -369,6 +369,7 @@
   </main>
 </div>
 
+<script src="app.js"></script>
 <script>
   // ===== 設定 =====
   const ROOMS = ['會議室 A', '會議室 B', '會議室 C'];
@@ -435,16 +436,6 @@
     if (!booking.date) return '請選擇日期。';
     if (booking.end <= booking.start) return '結束時間必須晚於起始時間。';
     return '';
-  }
-
-  // 同一會議室、同一天且時段重疊才算衝突；首尾相接不算
-  function findConflict(list, booking, ignoreId) {
-    return list.find((other) =>
-      other.id !== ignoreId
-      && other.room === booking.room
-      && other.date === booking.date
-      && booking.start < other.end
-      && other.start < booking.end);
   }
 
   // ===== 畫面 =====

@@ -29,7 +29,8 @@
 - 重複性預約、Email 或行事曆通知
 
 ## 技術限制
-- 單一 HTML 檔，純 HTML／CSS／JavaScript
+- index.html + app.js + test.html 三檔，禁止再拆分其他檔案、禁止外部框架
+- 純 HTML／CSS／JavaScript；以一般 `<script>` 載入，不使用 ES module
 - 雙擊即可在瀏覽器開啟，不需安裝、建置工具或伺服器
 - 資料僅存 localStorage
 - 會議室固定 3 間（會議室 A、B、C），寫在程式設定中
