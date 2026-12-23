@@ -47,7 +47,9 @@
     { name: '緊鄰時段：接在後面（12–14）', start: 12, end: 14, conflict: false },
     { name: '緊鄰時段：接在後面一小時（12–13）', start: 12, end: 13, conflict: false },
     { name: '緊鄰時段：接在前面（9–10）', start: 9, end: 10, conflict: false },
-    { name: '不同會議室同時段（會議室 B，10–12）', room: '會議室 B', start: 10, end: 12, conflict: false }
+    { name: '不同會議室同時段（會議室 B，10–12）', room: '會議室 B', start: 10, end: 12, conflict: false },
+    { name: '不同日期同時段（2026-12-24，10–12）', date: '2026-12-24', start: 10, end: 12, conflict: false },
+    { name: '修改自己：延長時段（10–13）不與自己比對', ignoreId: EXISTING.id, start: 10, end: 13, conflict: false }
   ];
 
   const describe = (conflict) => (conflict ? '衝突' : '允許');
@@ -55,16 +57,16 @@
   let passed = 0;
   for (const test of CASES) {
     const booking = {
-      id: 'new',
+      id: test.ignoreId || 'new',
       room: test.room || EXISTING.room,
-      date: DATE,
+      date: test.date || DATE,
       start: test.start,
       end: test.end
     };
     const expected = describe(test.conflict);
     let actual;
     try {
-      actual = describe(findConflict([EXISTING], booking, null) !== undefined);
+      actual = describe(findConflict([EXISTING], booking, test.ignoreId || null) !== undefined);
     } catch (error) {
       actual = `錯誤：${error.message}`;
     }

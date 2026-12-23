@@ -317,7 +317,7 @@
     <div class="toolbar">
       <div class="date-picker">
         <label for="board-date">查看日期</label>
-        <input type="date" id="board-date">
+        <input type="date" id="board-date" max="9999-12-31">
       </div>
       <button type="button" class="button" id="export-csv">匯出 CSV</button>
     </div>
@@ -344,7 +344,7 @@
         </div>
         <div class="field">
           <label for="date">日期</label>
-          <input type="date" id="date">
+          <input type="date" id="date" max="9999-12-31">
         </div>
         <div class="field time-range">
           <div>
@@ -382,6 +382,8 @@
 
   // 目前正在修改的預約編號；null 代表新增模式
   let editingId = null;
+  // 進入修改模式時的原始內容，用來偵測其他分頁是否改過同一筆
+  let editingSnapshot = '';
 
   // ===== 日期與時間 =====
   // 以本地時間組出 YYYY-MM-DD（不可用 toISOString，會換算成世界協調時間）
@@ -395,12 +397,14 @@
   const formatHour = (hour) => `${String(hour).padStart(2, '0')}:00`;
   const formatRange = (start, end) => `${formatHour(start)}–${formatHour(end)}`;
 
+  const isDateString = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text);
+
   // ===== 儲存 =====
   function isValidRecord(b) {
     return b !== null && typeof b === 'object'
       && typeof b.id === 'string'
       && ROOMS.includes(b.room)
-      && /^\d{4}-\d{2}-\d{2}$/.test(b.date)
+      && isDateString(b.date)
       && Number.isInteger(b.start) && Number.isInteger(b.end)
       && b.start >= OPEN_HOUR && b.end <= CLOSE_HOUR && b.end > b.start
       // 舊資料沒有主題欄位，仍視為有效
@@ -434,6 +438,7 @@
   function validate(booking) {
     if (!ROOMS.includes(booking.room)) return '請選擇會議室。';
     if (!booking.date) return '請選擇日期。';
+    if (!isDateString(booking.date)) return '日期的年份必須是四位數。';
     if (booking.end <= booking.start) return '結束時間必須晚於起始時間。';
     return '';
   }
@@ -521,6 +526,7 @@
         } else if (list !== null) {
           const add = element('button', 'slot empty');
           add.type = 'button';
+          add.dataset.slot = `${room} ${hour}`;
           add.append(element('span', '', '＋ 新增'));
           add.setAttribute('aria-label', `新增預約：${room} ${formatRange(hour, hour + 1)}`);
           add.addEventListener('click', () => startAdd(room, date, hour));
@@ -558,6 +564,31 @@
     $('topic').focus();
   }
 
+  // 把預約內容帶入表單，並記下原始內容
+  function fillForm(booking) {
+    editingSnapshot = JSON.stringify(booking);
+    $('room').value = booking.room;
+    $('date').value = booking.date;
+    $('start').value = booking.start;
+    $('end').value = booking.end;
+    $('topic').value = booking.topic || '';
+  }
+
+  // 修改中的預約若已被其他分頁取消或修改，更新表單並提示；回傳是否有變動
+  function syncEditing(list) {
+    if (editingId === null) return false;
+    const current = list.find((b) => b.id === editingId);
+    if (!current) {
+      resetForm();
+      showMessage('正在修改的預約已在其他分頁取消。', 'error');
+      return true;
+    }
+    if (JSON.stringify(current) === editingSnapshot) return false;
+    fillForm(current);
+    showMessage('正在修改的預約已在其他分頁更新，表單已帶入最新內容，請確認後再儲存。', 'error');
+    return true;
+  }
+
   function startEdit(id) {
     const booking = (loadBookings() || []).find((b) => b.id === id);
     if (!booking) {
@@ -566,11 +597,7 @@
       return;
     }
     setMode(id);
-    $('room').value = booking.room;
-    $('date').value = booking.date;
-    $('start').value = booking.start;
-    $('end').value = booking.end;
-    $('topic').value = booking.topic || '';
+    fillForm(booking);
     showMessage('');
     renderBoard();
     $('room').focus();
@@ -600,16 +627,17 @@
     // 若正在修改這一筆，要退出修改模式，否則按儲存會讓它復活
     if (editingId === id) resetForm();
     renderBoard();
+    // 原按鈕已被移除，焦點移到釋出的空白格；該日不在看板上時移到表單
+    const freed = booking.date === ($('board-date').value || todayString())
+      && document.querySelector(`[data-slot="${booking.room} ${booking.start}"]`);
+    (freed || $('room')).focus();
     showMessage(`已取消預約：${summary}。`, 'success');
   }
 
-  // 其他分頁改了資料時同步看板；正在修改的預約若已被取消，退出修改模式
+  // 其他分頁改了資料時同步看板與修改中的表單
   function handleStorageChange() {
     const list = loadBookings();
-    if (editingId !== null && list !== null && !list.some((b) => b.id === editingId)) {
-      resetForm();
-      showMessage('正在修改的預約已在其他分頁取消。', 'error');
-    }
+    if (list !== null) syncEditing(list);
     renderBoard();
   }
 
@@ -680,6 +708,9 @@
       showStorageAlert(true);
       return showMessage('無法讀取已儲存的預約，這次沒有儲存。', 'error');
     }
+
+    // 儲存事件可能還沒送達，送出前再比對一次
+    if (syncEditing(list)) return renderBoard();
 
     const conflict = findConflict(list, booking, editingId);
     if (conflict) {
