@@ -18,7 +18,25 @@
     --mark: #ffc53d;
     --error: #a8231c;
     --ok: #0b6e58;
+    --on-ink: #ffffff;
+    --on-mark: #15223a;
+    --button-hover: #2a3b5e;
+    color-scheme: light;
     --sign-font: "Bahnschrift", "DIN Alternate", "Microsoft JhengHei UI", "PingFang TC", sans-serif;
+  }
+
+  /* 深色模式：只替換顏色變數；會議室代表色沿用，上面的白字仍清楚 */
+  :root[data-theme="dark"] {
+    --wall: #0f141d;
+    --board: #19202c;
+    --ink: #e8edf5;
+    --muted: #a8b3c7;
+    --line: #333d4f;
+    --error: #ff8a80;
+    --ok: #5fd3b5;
+    --on-ink: #0f141d;
+    --button-hover: #c3cde0;
+    color-scheme: dark;
   }
 
   * { box-sizing: border-box; }
@@ -53,6 +71,20 @@
     font-size: 1rem;
     font-weight: 700;
     color: var(--muted);
+  }
+
+  .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+
+  .theme-toggle {
+    min-height: 36px;
+    padding: 2px 14px;
+    border: 2px solid var(--ink);
+    border-radius: 18px;
+    background: var(--board);
+    color: var(--ink);
+    font-size: 0.875rem;
+    font-weight: 700;
+    cursor: pointer;
   }
 
   .today-sign {
@@ -236,8 +268,8 @@
   .cancel-booking:focus-visible { outline: 3px solid var(--mark); outline-offset: 1px; }
 
   tbody td.editing { background: var(--mark); border-top-color: var(--mark); }
-  td.editing .slot { color: var(--ink); }
-  td.editing .cancel-booking { color: var(--ink); border-color: var(--ink); }
+  td.editing .slot { color: var(--on-mark); }
+  td.editing .cancel-booking { color: var(--on-mark); border-color: var(--on-mark); }
 
   /* 表單 */
   .panel { border-top: 4px solid var(--ink); padding-top: 12px; }
@@ -258,12 +290,12 @@
     border: 2px solid var(--ink);
     border-radius: 4px;
     background: var(--ink);
-    color: #fff;
+    color: var(--on-ink);
     font-weight: 700;
     cursor: pointer;
   }
 
-  .button:hover { background: #2a3b5e; }
+  .button:hover { background: var(--button-hover); }
 
   .button.secondary {
     margin-top: 8px;
@@ -311,7 +343,10 @@
 <div class="page">
   <header>
     <div>
-      <h1>會議室預約看板</h1>
+      <div class="title-row">
+        <h1>會議室預約看板</h1>
+        <button type="button" class="theme-toggle" id="theme-toggle">深色模式</button>
+      </div>
       <p class="today-sign" id="date-sign"></p>
     </div>
     <div class="toolbar">
@@ -733,6 +768,15 @@
       'success');
   }
 
+  // ===== 外觀 =====
+  // 切換深色／淺色；按鈕文字顯示按下後會變成的模式
+  function toggleTheme() {
+    const root = document.documentElement;
+    const dark = root.dataset.theme !== 'dark';
+    root.dataset.theme = dark ? 'dark' : 'light';
+    $('theme-toggle').textContent = dark ? '淺色模式' : '深色模式';
+  }
+
   // ===== 啟動 =====
   function init() {
     ROOMS.forEach((room) => $('room').append(new Option(room, room)));
@@ -769,6 +813,7 @@
     $('remove-booking').addEventListener('click', () => cancelBooking(editingId));
 
     $('export-csv').addEventListener('click', exportCsv);
+    $('theme-toggle').addEventListener('click', toggleTheme);
 
     window.addEventListener('storage', handleStorageChange);
   }
