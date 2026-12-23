@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>衝突檢查測試</title>
+<style>
+  body {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 24px 16px;
+    color: #15223a;
+    font-family: "Microsoft JhengHei UI", "PingFang TC", "Noto Sans TC", sans-serif;
+    line-height: 1.6;
+  }
+  #summary { font-size: 1.5rem; font-weight: 700; }
+  #summary.pass { color: #0b6e58; }
+  #summary.fail { color: #a8231c; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 8px; border-bottom: 1px solid #cfd6df; text-align: left; }
+</style>
+</head>
+<body>
+<h1>衝突檢查測試（findConflict）</h1>
+<p id="summary" role="status">測試未執行，請檢查下方程式是否發生錯誤。</p>
+<p>既有預約一律是「會議室 A、2026-12-23、10:00–12:00」。</p>
+<table>
+  <thead>
+    <tr><th scope="col">測試名稱</th><th scope="col">預期值</th><th scope="col">實際值</th><th scope="col">結果</th></tr>
+  </thead>
+  <tbody id="results"></tbody>
+</table>
+
+<script src="app.js"></script>
+<script>
+  const DATE = '2026-12-23';
+  const EXISTING = { id: 'existing', room: '會議室 A', date: DATE, start: 10, end: 12 };
+
+  // conflict 為 true 代表應判定衝突，false 代表應允許
+  const CASES = [
+    { name: '完全相同時段', start: 10, end: 12, conflict: true },
+    { name: '完全錯開的時段（14–16）', start: 14, end: 16, conflict: false },
+    { name: '部分重疊：前段（9–11）', start: 9, end: 11, conflict: true },
+    { name: '部分重疊：後段（11–13）', start: 11, end: 13, conflict: true },
+    { name: '完全包含：新預約包住既有預約（9–13）', start: 9, end: 13, conflict: true },
+    { name: '完全包含：新預約落在既有預約內（10–11）', start: 10, end: 11, conflict: true },
+    { name: '緊鄰時段：接在後面（12–14）', start: 12, end: 14, conflict: false },
+    { name: '緊鄰時段：接在後面一小時（12–13）', start: 12, end: 13, conflict: false },
+    { name: '緊鄰時段：接在前面（9–10）', start: 9, end: 10, conflict: false },
+    { name: '不同會議室同時段（會議室 B，10–12）', room: '會議室 B', start: 10, end: 12, conflict: false }
+  ];
+
+  const describe = (conflict) => (conflict ? '衝突' : '允許');
+
+  let passed = 0;
+  for (const test of CASES) {
+    const booking = {
+      id: 'new',
+      room: test.room || EXISTING.room,
+      date: DATE,
+      start: test.start,
+      end: test.end
+    };
+    const expected = describe(test.conflict);
+    let actual;
+    try {
+      actual = describe(findConflict([EXISTING], booking, null) !== undefined);
+    } catch (error) {
+      actual = `錯誤：${error.message}`;
+    }
+    const ok = actual === expected;
+    if (ok) passed++;
+
+    const row = document.getElementById('results').insertRow();
+    for (const text of [test.name, expected, actual, ok ? '✅' : '❌']) {
+      row.insertCell().textContent = text;
+    }
+  }
+
+  const summary = document.getElementById('summary');
+  summary.textContent = `通過 ${passed} 項／共 ${CASES.length} 項`;
+  summary.className = passed === CASES.length ? 'pass' : 'fail';
+</script>
+</body>
+</html>
