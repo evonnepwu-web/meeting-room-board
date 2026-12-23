@@ -208,6 +208,13 @@
   .slot:hover { background: rgba(255, 255, 255, 0.16); }
   .slot:focus-visible { outline: 3px solid var(--mark); outline-offset: -4px; }
 
+  /* 空白格：滑過或聚焦時才浮出「新增」提示 */
+  .slot.empty { align-items: center; color: var(--muted); font-size: 0.875rem; }
+  .slot.empty span { opacity: 0; }
+  .slot.empty:hover { background: var(--wall); }
+  .slot.empty:focus-visible { outline-color: var(--ink); }
+  .slot.empty:hover span, .slot.empty:focus-visible span { opacity: 1; }
+
   /* 取消按鈕排在預約內容後方，只出現在每筆預約的第一格 */
   .entry { display: flex; align-items: center; }
   .entry .slot { flex: 1; min-width: 0; }
@@ -266,6 +273,8 @@
 
   .button.secondary:hover { background: var(--board); }
 
+  .button.danger { border-color: var(--error); color: var(--error); }
+
   .message {
     margin: 14px 0 0;
     min-height: 1.6em;
@@ -319,7 +328,7 @@
   <main>
     <section aria-label="單日看板">
       <table>
-        <caption>空白格代表可預約。點選「已預約」的格子可以修改該筆預約，按「取消」可刪除該筆預約。</caption>
+        <caption>點選空白格可新增預約。點選「已預約」的格子可以修改該筆預約，按「取消」可刪除該筆預約。</caption>
         <colgroup id="columns"></colgroup>
         <thead><tr id="board-head"></tr></thead>
         <tbody id="board-body"></tbody>
@@ -353,6 +362,7 @@
         </div>
         <button type="submit" class="button" id="submit-button">新增預約</button>
         <button type="button" class="button secondary" id="cancel-edit" hidden>放棄修改</button>
+        <button type="button" class="button secondary danger" id="remove-booking" hidden>取消這筆預約</button>
       </form>
       <p class="message" id="message" role="status"></p>
     </section>
@@ -517,6 +527,13 @@
             entry.append(cancel);
           }
           cell.append(entry);
+        } else if (list !== null) {
+          const add = element('button', 'slot empty');
+          add.type = 'button';
+          add.append(element('span', '', '＋ 新增'));
+          add.setAttribute('aria-label', `新增預約：${room} ${formatRange(hour, hour + 1)}`);
+          add.addEventListener('click', () => startAdd(room, date, hour));
+          cell.append(add);
         }
         row.append(cell);
       });
@@ -532,6 +549,22 @@
     $('form-title').textContent = editing ? '修改預約' : '新增預約';
     $('submit-button').textContent = editing ? '儲存修改' : '新增預約';
     $('cancel-edit').hidden = !editing;
+    $('remove-booking').hidden = !editing;
+  }
+
+  // 從看板空白格新增：帶入該格的會議室、日期與時段
+  function startAdd(room, date, hour) {
+    // 修改中改點空白格，視為放棄修改；原本就在新增模式則保留已輸入的主題
+    if (editingId !== null) {
+      resetForm();
+      renderBoard();
+    }
+    $('room').value = room;
+    $('date').value = date;
+    $('start').value = hour;
+    $('end').value = hour + 1;
+    showMessage('');
+    $('topic').focus();
   }
 
   function startEdit(id) {
@@ -710,6 +743,8 @@
       showMessage('');
       renderBoard();
     });
+
+    $('remove-booking').addEventListener('click', () => cancelBooking(editingId));
 
     $('export-csv').addEventListener('click', exportCsv);
 
